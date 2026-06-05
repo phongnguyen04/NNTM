@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Giám Sát Nước IoT - Premium Dashboard</title>
+    <meta name="description" content="Trạm quan trắc chất lượng nước thông minh theo thời gian thực — IoT Water Quality Monitoring System">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #070B1A;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ── Animated Background ── */
+        .bg-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(100px);
+            opacity: 0.18;
+            animation: drift 12s ease-in-out infinite alternate;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .bg-orb-1 { width: 600px; height: 600px; background: #4f46e5; top: -150px; left: -150px; animation-delay: 0s; }
+        .bg-orb-2 { width: 500px; height: 500px; background: #0d9488; top: 20%; right: -100px; animation-delay: -4s; }
+        .bg-orb-3 { width: 400px; height: 400px; background: #7c3aed; bottom: 5%; left: 30%; animation-delay: -8s; }
+        @keyframes drift {
+            0%   { transform: translate(0, 0) scale(1); }
+            50%  { transform: translate(30px, 20px) scale(1.05); }
+            100% { transform: translate(-20px, 40px) scale(0.97); }
+        }
+
+        /* ── Glassmorphism card base ── */
+        .glass {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            box-shadow: 0 8px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+        }
+        .glass-hover {
+            transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+        }
+        .glass-hover:hover {
+            transform: translateY(-4px);
+            background: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12);
+        }
+
+        /* ── Metric card gradient accents ── */
+        .card-turbidity { border-top: 2px solid rgba(99, 102, 241, 0.7); }
+        .card-ph        { border-top: 2px solid rgba(20, 184, 166, 0.7); }
+
+        /* ── Number glow ── */
+        .glow-indigo { text-shadow: 0 0 30px rgba(99,102,241,0.5); }
+        .glow-teal   { text-shadow: 0 0 30px rgba(20,184,166,0.5); }
+
+        /* ── Status badge pulse ring ── */
+        .pulse-ring {
+            position: relative;
+            display: inline-flex;
+        }
+        .pulse-ring::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 50%;
+            animation: ping 1.5s cubic-bezier(0,0,0.2,1) infinite;
+        }
+        .pulse-red::before  { background: rgba(239,68,68,0.4); }
+        .pulse-green::before { background: rgba(16,185,129,0.4); }
+        @keyframes ping {
+            75%, 100% { transform: scale(2); opacity: 0; }
+        }
+
+        /* ── Chart tooltip ── */
+        canvas { display: block; }
+
+        /* ── Scrollbar ── */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 99px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+
+        /* ── Header button shimmer ── */
+        .btn-export {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            box-shadow: 0 4px 24px rgba(99,102,241,0.45);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-export::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -60%;
+            width: 30%;
+            height: 200%;
+            background: rgba(255,255,255,0.25);
+            transform: skewX(-20deg);
+            transition: left 0.5s ease;
+        }
+        .btn-export:hover::after { left: 130%; }
+        .btn-export:hover {
+            box-shadow: 0 8px 36px rgba(99,102,241,0.65);
+            transform: translateY(-2px);
+        }
+
+        /* ── Log table row ── */
+        .log-row {
+            transition: background 0.2s ease;
+        }
+        .log-row:hover { background: rgba(255,255,255,0.04); }
+
+        /* ── Section divider gradient ── */
+        .divider {
+            height: 1px;
+            background: linear-gradient(to right, transparent, rgba(255,255,255,0.1), transparent);
+        }
+
+        /* ── Pump card states ── */
+        .pump-running {
+            background: linear-gradient(135deg, rgba(239,68,68,0.2), rgba(220,38,38,0.15)) !important;
+            border-color: rgba(239,68,68,0.4) !important;
+            box-shadow: 0 8px 40px rgba(239,68,68,0.25), inset 0 1px 0 rgba(255,255,255,0.08) !important;
+        }
+        .pump-stopped {
+            background: linear-gradient(135deg, rgba(16,185,129,0.15), rgba(5,150,105,0.10)) !important;
+            border-color: rgba(16,185,129,0.35) !important;
+            box-shadow: 0 8px 40px rgba(16,185,129,0.2), inset 0 1px 0 rgba(255,255,255,0.08) !important;
+        }
+
+        /* ── Live dot ── */
+        @keyframes livePulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50%       { opacity: 0.4; transform: scale(0.8); }
+        }
+        .live-dot { animation: livePulse 1.5s ease-in-out infinite; }
+
+        /* ── Responsive fine-tune ── */
+        @media (max-width: 640px) {
+            .metric-value { font-size: 3.5rem !important; }
+        }
+    </style>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDWA7tenTlTzf3BGgzO7oAmW6V2TUjNV7M",
+            authDomain: "doan-iot-nuoc.firebaseapp.com",
+            databaseURL: "https://doan-iot-nuoc-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "doan-iot-nuoc"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        let previousPumpStatus = -1; 
+        let allDataForExport = []; 
+        
+        let timeLabels = [];
+        let turbidityData = [];
+        let phData = [];
+        let myChart;
+
+        function initChart() {
+            const ctx = document.getElementById('myChart').getContext('2d');
+            Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: timeLabels,
+                    datasets: [
+                        {
+                            label: 'Độ đục (%)',
+                            data: turbidityData,
+                            borderColor: '#6366f1',
+                            backgroundColor: 'rgba(99, 102, 241, 0.12)',
+                            borderWidth: 2.5,
+                            pointBackgroundColor: '#6366f1',
+                            pointBorderColor: '#fff',
+                            pointBorderWidth: 2,
+                            pointRadius: 4,
+                            pointHoverRadius: 7,
+                            tension: 0.4, 
+                            fill: true,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Chỉ số pH',
+                            data: phData,
+                            borderColor: '#14b8a6',
+                            borderWidth: 2.5,
+                            borderDash: [6, 4],
+                            pointBackgroundColor: '#14b8a6',
+                            pointBorderColor: '#fff',
+                            pointBorderWidth: 2,
+                            pointRadius: 4,
+                            pointHoverRadius: 7,
+                            tension: 0.4,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                usePointStyle: true,
+                                pointStyleWidth: 8,
+                                color: 'rgba(203,213,225,0.85)',
+                                font: { size: 12, weight: '600' },
+                                padding: 20
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(7,11,26,0.85)',
+                            borderColor: 'rgba(255,255,255,0.12)',
+                            borderWidth: 1,
+                            titleColor: '#e2e8f0',
+                            bodyColor: '#94a3b8',
+                            padding: 12,
+                            cornerRadius: 12,
+                            backdropFilter: 'blur(12px)'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            min: 0,
+                            max: 100,
+                            grid: { color: 'rgba(255,255,255,0.04)' },
+                            ticks: { color: 'rgba(148,163,184,0.8)', font: { size: 11 } }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            min: 0,
+                            max: 14,
+                            grid: { drawOnChartArea: false },
+                            ticks: { color: 'rgba(148,163,184,0.8)', font: { size: 11 } }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: 'rgba(148,163,184,0.7)', font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function addLog(message, isAlert = false) {
+            const logTable = document.getElementById('logTableBody');
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('vi-VN');
+            
+            const tr = document.createElement('tr');
+            tr.className = "log-row border-b border-white/5";
+            
+            let statusBadge = isAlert 
+                ? `<span class="inline-flex items-center gap-1.5 bg-red-500/15 text-red-400 border border-red-500/25 px-3 py-1 rounded-full text-xs font-bold"><i class="fas fa-power-off text-[10px]"></i> BẬT BƠM</span>` 
+                : `<span class="inline-flex items-center gap-1.5 bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 px-3 py-1 rounded-full text-xs font-bold"><i class="fas fa-check text-[10px]"></i> TẮT BƠM</span>`;
+
+            tr.innerHTML = `
+                <td class="p-3 text-xs font-medium text-slate-500 whitespace-nowrap">${timeStr}</td>
+                <td class="p-3 whitespace-nowrap">${statusBadge}</td>
+                <td class="p-3 text-xs font-medium text-slate-400">${message}</td>
+            `;
+            
+            logTable.insertBefore(tr, logTable.firstChild);
+            if (logTable.children.length > 15) logTable.removeChild(logTable.lastChild);
+        }
+
+        window.exportCSV = function() {
+            if (allDataForExport.length === 0) {
+                alert("Chưa có dữ liệu để xuất!");
+                return;
+            }
+            let csvContent = "\uFEFFThời Gian,Độ Đục (%),Chỉ số pH,Trạng Thái Bơm\n";
+            allDataForExport.forEach(row => {
+                let bomStr = row.pump === 1 ? "Đang chạy" : "Đang tắt";
+                csvContent += `${row.time},${row.turbidity},${row.ph},${bomStr}\n`;
+            });
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "DuLieu_QuanTrac_Nuoc.csv";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        window.onload = () => {
+            initChart();
+            const thongSoRef = ref(db, 'ThongSo');
+            onValue(thongSoRef, (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    const now = new Date();
+                    const timeStr = now.toLocaleTimeString('vi-VN');
+
+                    document.getElementById('doDucText').innerText = data.DoDuc + " %";
+                    document.getElementById('pHText').innerText = data.pH;
+                    
+                    const bomStatus = document.getElementById('bomStatus');
+                    const bomContainer = document.getElementById('bomContainer');
+                    
+                    if (data.MayBom !== previousPumpStatus) {
+                        if (data.MayBom === 1) {
+                            bomStatus.innerHTML = "<i class='fas fa-exclamation-triangle mr-3 text-3xl'></i> <span class='tracking-wide'>ĐANG CHẠY (NƯỚC ĐỤC)</span>";
+                            bomStatus.className = "text-xl md:text-2xl font-extrabold text-white animate-pulse flex items-center justify-center";
+                            bomContainer.className = "glass glass-hover pump-running p-8 text-center transition-all duration-500 rounded-3xl flex flex-col justify-center items-center";
+                            
+                            if (previousPumpStatus !== -1) addLog(`Phát hiện độ đục lên tới ${data.DoDuc}%. Đã kích hoạt hệ thống lọc.`, true);
+                        } else {
+                            bomStatus.innerHTML = "<i class='fas fa-shield-halved mr-3 text-3xl text-emerald-400'></i> <span class='tracking-wide text-emerald-300'>ĐANG TẮT (NƯỚC ĐẠT CHUẨN)</span>";
+                            bomStatus.className = "text-xl md:text-2xl font-extrabold flex items-center justify-center";
+                            bomContainer.className = "glass glass-hover pump-stopped p-8 text-center transition-all duration-500 rounded-3xl flex flex-col justify-center items-center";
+                            
+                            if (previousPumpStatus !== -1) addLog(`Độ đục giảm xuống ${data.DoDuc}%. Nước an toàn, tắt máy bơm.`, false);
+                        }
+                        previousPumpStatus = data.MayBom;
+                    }
+
+                    timeLabels.push(timeStr);
+                    turbidityData.push(data.DoDuc);
+                    phData.push(data.pH);
+                    
+                    if (timeLabels.length > 20) {
+                        timeLabels.shift();
+                        turbidityData.shift();
+                        phData.shift();
+                    }
+                    myChart.update();
+
+                    allDataForExport.push({ time: timeStr, turbidity: data.DoDuc, ph: data.pH, pump: data.MayBom });
+                }
+            });
+        };
+    </script>
+</head>
+<body>
+
+    <!-- ═══ Ambient background orbs ═══ -->
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+    <div class="bg-orb bg-orb-3"></div>
+
+    <!-- ═══ App Shell ═══ -->
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+
+        <!-- ── Top Nav / Header ── -->
+        <header class="glass rounded-2xl px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <!-- Logo mark -->
+                <div class="relative w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/30 flex-shrink-0">
+                    <i class="fas fa-droplet text-white text-xl"></i>
+                    <span class="absolute -top-1 -right-1 w-3 h-3 bg-emerald-400 rounded-full border-2 border-[#070B1A] live-dot"></span>
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-black text-white tracking-tight leading-tight">
+                        Trạm Quan Trắc Nước Thông Minh
+                    </h1>
+                    <p class="text-xs font-medium text-slate-400 mt-0.5 flex items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span>
+                            Kết nối trực tiếp · Firebase Realtime DB
+                        </span>
+                        <span class="hidden sm:inline text-slate-600">|</span>
+                        <span class="hidden sm:inline text-slate-500">IoT Water Quality Monitor</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Export button -->
+            <button onclick="exportCSV()" id="exportBtn"
+                class="btn-export flex items-center gap-2.5 px-5 py-2.5 rounded-xl font-bold text-sm text-white flex-shrink-0">
+                <i class="fas fa-file-csv text-base"></i>
+                Xuất Báo Cáo CSV
+            </button>
+        </header>
+
+        <!-- ── Metric Cards Row ── -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+
+            <!-- Card: Turbidity -->
+            <div class="glass glass-hover card-turbidity rounded-2xl p-6 relative overflow-hidden group">
+                <!-- decorative glow blob -->
+                <div class="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-indigo-500/10 blur-2xl group-hover:bg-indigo-500/20 transition-all duration-500"></div>
+
+                <div class="flex items-center justify-between mb-5">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+                        <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Mức Độ Đục</p>
+                    </div>
+                    <div class="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center">
+                        <i class="fas fa-water text-indigo-400 text-sm"></i>
+                    </div>
+                </div>
+
+                <p id="doDucText" class="metric-value text-6xl font-black text-white glow-indigo tracking-tighter leading-none">
+                    --&thinsp;<span class="text-3xl text-slate-500 font-semibold">%</span>
+                </p>
+                <p class="text-xs text-slate-500 mt-3 font-medium">Ngưỡng an toàn &lt; 30%</p>
+            </div>
+
+            <!-- Card: pH -->
+            <div class="glass glass-hover card-ph rounded-2xl p-6 relative overflow-hidden group">
+                <div class="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-teal-500/10 blur-2xl group-hover:bg-teal-500/20 transition-all duration-500"></div>
+
+                <div class="flex items-center justify-between mb-5">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-teal-400"></span>
+                        <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Chỉ Số pH</p>
+                    </div>
+                    <div class="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/20 flex items-center justify-center">
+                        <i class="fas fa-flask-vial text-teal-400 text-sm"></i>
+                    </div>
+                </div>
+
+                <p id="pHText" class="metric-value text-6xl font-black text-white glow-teal tracking-tighter leading-none">
+                    --
+                </p>
+                <p class="text-xs text-slate-500 mt-3 font-medium">Chuẩn trung tính 6.5 – 8.5</p>
+            </div>
+
+            <!-- Card: Pump Status -->
+            <div id="bomContainer" class="glass glass-hover rounded-2xl p-6 flex flex-col justify-center items-center text-center transition-all duration-500 relative overflow-hidden group">
+                <div class="absolute -left-8 -bottom-8 w-36 h-36 rounded-full bg-violet-500/10 blur-2xl group-hover:bg-violet-500/15 transition-all duration-500"></div>
+                <p class="text-xs font-bold uppercase tracking-widest text-slate-400 mb-4">
+                    <i class="fas fa-gear mr-1.5 opacity-60"></i>Hệ Thống Bơm Lọc
+                </p>
+                <p id="bomStatus" class="text-lg font-bold text-slate-400">
+                    <i class="fas fa-spinner fa-spin mr-2 opacity-60"></i> Đang kết nối...
+                </p>
+            </div>
+
+        </div>
+
+        <!-- ── Chart + Log Row ── -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+            <!-- Chart Panel -->
+            <div class="lg:col-span-2 glass rounded-2xl overflow-hidden">
+                <div class="px-6 py-4 flex items-center justify-between border-b border-white/5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center">
+                            <i class="fas fa-chart-area text-indigo-400 text-sm"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-bold text-white">Biểu Đồ Phân Tích Thời Gian Thực</h2>
+                            <p class="text-xs text-slate-500 mt-0.5">20 điểm dữ liệu gần nhất</p>
+                        </div>
+                    </div>
+                    <span class="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 font-medium bg-white/5 px-3 py-1.5 rounded-lg border border-white/5">
+                        <i class="fas fa-clock text-slate-600"></i> Live Update
+                    </span>
+                </div>
+                <div class="p-5 h-[340px]">
+                    <canvas id="myChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Log Panel -->
+            <div class="glass rounded-2xl overflow-hidden flex flex-col" style="max-height: 430px;">
+                <div class="px-5 py-4 flex items-center gap-3 border-b border-white/5 flex-shrink-0">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center">
+                        <i class="fas fa-terminal text-emerald-400 text-sm"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-bold text-white">Nhật Ký Hệ Thống</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Tối đa 15 sự kiện</p>
+                    </div>
+                </div>
+
+                <div class="overflow-y-auto flex-grow">
+                    <!-- Empty state -->
+                    <div id="logEmpty" class="flex flex-col items-center justify-center h-full py-10 text-slate-600 gap-3">
+                        <i class="fas fa-satellite-dish text-2xl opacity-40"></i>
+                        <p class="text-xs font-medium">Chờ tín hiệu từ thiết bị...</p>
+                    </div>
+                    <table class="w-full text-left">
+                        <tbody id="logTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ── Footer ── -->
+        <footer class="text-center py-2">
+            <p class="text-xs text-slate-600 font-medium">
+                IoT Water Quality Monitoring System &nbsp;·&nbsp; Powered by Firebase &amp; Chart.js
+            </p>
+        </footer>
+
+    </div><!-- /app shell -->
+</body>
+</html>
